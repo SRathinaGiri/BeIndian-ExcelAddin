@@ -15,7 +15,7 @@ Public Function BI_PaybackPeriod(ByVal CashFlows As Variant) As Variant
     For i = LBound(flows) + 1 To UBound(flows)
         previous = cumulative
         cumulative = cumulative + flows(i)
-        If cumulative >= 0 Then
+        If cumulative > 0 Then
             BI_PaybackPeriod = (i - LBound(flows)) - 1 + Abs(previous) / flows(i)
             Exit Function
         End If
@@ -41,7 +41,7 @@ Public Function BI_DiscountedPayback(ByVal CashFlows As Variant, ByVal DiscountR
         previous = cumulative
         discounted = flows(i) / ((1 + DiscountRate) ^ (i - LBound(flows)))
         cumulative = cumulative + discounted
-        If cumulative >= 0 Then
+        If cumulative > 0 Then
             BI_DiscountedPayback = (i - LBound(flows)) - 1 + Abs(previous) / discounted
             Exit Function
         End If
@@ -55,28 +55,38 @@ End Function
 '/**
 ' * Description: Returns an EMI amortization schedule.
 ' * Parameters: Principal - Loan amount; Period - Number of periods; InterestRate - Periodic interest rate.
-' * Returns: Variant array containing period, EMI, interest, principal and closing balance.
+' * Returns: Variant array matching the source LAMBDA schedule.
 ' */
 Public Function BI_EMISchedule(ByVal Principal As Double, ByVal Period As Long, ByVal InterestRate As Double) As Variant
     On Error GoTo ErrHandler
     Dim result() As Variant
-    Dim emi As Double, interest As Double, principalPart As Double, balance As Double
+    Dim emi As Double, interest As Double, opening As Double, total As Double, balance As Double
+    Dim totalInterest As Double
     Dim i As Long
-    ReDim result(1 To Period + 1, 1 To 5)
-    result(1, 1) = "Period": result(1, 2) = "EMI": result(1, 3) = "Interest": result(1, 4) = "Principal": result(1, 5) = "Balance"
-    emi = -Application.WorksheetFunction.Pmt(InterestRate, Period, Principal)
-    balance = Principal
+    ReDim result(1 To Period + 3, 1 To 6)
+    emi = Abs(Application.WorksheetFunction.Pmt(InterestRate, Period, Principal))
+
+    result(1, 1) = "EMI Amount": result(1, 2) = emi
+    result(2, 1) = "Period": result(2, 2) = "Op.Balance": result(2, 3) = "Interest"
+    result(2, 4) = "Total": result(2, 5) = "Instalment": result(2, 6) = "Cl.Balance"
+
     For i = 1 To Period
-        interest = balance * InterestRate
-        principalPart = emi - interest
-        balance = balance - principalPart
+        opening = Application.WorksheetFunction.PV(InterestRate, Period - i + 1, -emi)
+        interest = Abs(Application.WorksheetFunction.IPmt(InterestRate, i, Period, Principal))
+        total = opening + interest
+        balance = total - emi
         If Abs(balance) < 0.000001 Then balance = 0
-        result(i + 1, 1) = i
-        result(i + 1, 2) = emi
-        result(i + 1, 3) = interest
-        result(i + 1, 4) = principalPart
-        result(i + 1, 5) = balance
+        result(i + 2, 1) = i
+        result(i + 2, 2) = opening
+        result(i + 2, 3) = interest
+        result(i + 2, 4) = total
+        result(i + 2, 5) = emi
+        result(i + 2, 6) = balance
+        totalInterest = totalInterest + interest
     Next i
+    result(Period + 3, 1) = "Total"
+    result(Period + 3, 3) = totalInterest
+    result(Period + 3, 5) = emi * Period
     BI_EMISchedule = result
     Exit Function
 ErrHandler:
@@ -90,18 +100,22 @@ End Function
 ' */
 Public Function BI_SLNSchedule(ByVal Cost As Double, ByVal Life As Long, ByVal Scrap As Double) As Variant
     Dim result() As Variant
-    Dim dep As Double, bookValue As Double, i As Long
-    ReDim result(1 To Life + 1, 1 To 4)
-    result(1, 1) = "Period": result(1, 2) = "Opening WDV": result(1, 3) = "Depreciation": result(1, 4) = "Closing WDV"
-    dep = (Cost - Scrap) / Life
+    Dim depRate As Double, dep As Double, bookValue As Double, i As Long
+    ReDim result(1 To Life + 3, 1 To 4)
+    depRate = ((Cost - Scrap) / Life) / Cost
+    dep = Cost * depRate
+    result(1, 1) = "SLN Rate :": result(1, 2) = depRate
+    result(2, 1) = "Year": result(2, 2) = "Op.Balance": result(2, 3) = "Depreciation": result(2, 4) = "Cl.Balance"
     bookValue = Cost
     For i = 1 To Life
-        result(i + 1, 1) = i
-        result(i + 1, 2) = bookValue
-        result(i + 1, 3) = dep
+        result(i + 2, 1) = i
+        result(i + 2, 2) = bookValue
+        result(i + 2, 3) = dep
         bookValue = bookValue - dep
-        result(i + 1, 4) = bookValue
+        result(i + 2, 4) = bookValue
     Next i
+    result(Life + 3, 1) = "Total"
+    result(Life + 3, 3) = Cost - Scrap
     BI_SLNSchedule = result
 End Function
 
@@ -112,20 +126,24 @@ End Function
 ' */
 Public Function BI_WDVSchedule(ByVal Cost As Double, ByVal Life As Long, ByVal Scrap As Double) As Variant
     Dim result() As Variant
-    Dim rate As Double, dep As Double, bookValue As Double, i As Long
-    ReDim result(1 To Life + 1, 1 To 4)
-    result(1, 1) = "Period": result(1, 2) = "Opening WDV": result(1, 3) = "Depreciation": result(1, 4) = "Closing WDV"
-    rate = 1 - ((Scrap / Cost) ^ (1 / Life))
-    bookValue = Cost
+    Dim factor As Double, depRate As Double, dep As Double, opening As Double, i As Long
+    Dim totalDep As Double
+    ReDim result(1 To Life + 3, 1 To 4)
+    factor = (Scrap / Cost) ^ (1 / Life)
+    depRate = 1 - factor
+    result(1, 1) = "WDV Rate :": result(1, 2) = depRate
+    result(2, 1) = "Year": result(2, 2) = "Op.Balance": result(2, 3) = "Depreciation": result(2, 4) = "Cl.Balance"
     For i = 1 To Life
-        result(i + 1, 1) = i
-        result(i + 1, 2) = bookValue
-        dep = bookValue * rate
-        If i = Life Then dep = bookValue - Scrap
-        result(i + 1, 3) = dep
-        bookValue = bookValue - dep
-        result(i + 1, 4) = bookValue
+        opening = Cost * (factor ^ (i - 1))
+        dep = Cost * depRate * (factor ^ (i - 1))
+        result(i + 2, 1) = i
+        result(i + 2, 2) = opening
+        result(i + 2, 3) = dep
+        result(i + 2, 4) = Cost * (factor ^ i)
+        totalDep = totalDep + dep
     Next i
+    result(Life + 3, 1) = "Total"
+    result(Life + 3, 3) = totalDep
     BI_WDVSchedule = result
 End Function
 

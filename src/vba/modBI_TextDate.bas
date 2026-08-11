@@ -283,6 +283,27 @@ Private Function BI_ThreeDigitWords(ByVal value As Long) As String
     BI_ThreeDigitWords = Trim$(words)
 End Function
 
+Private Function BI_IndianGroupWords(ByVal value As Double) As String
+    Dim units As Variant
+    Dim labelsSingular As Variant, labelsPlural As Variant
+    Dim groupValue As Long
+    Dim result As String
+    Dim i As Long
+
+    units = Array(10000000#, 100000#, 1000#, 1#)
+    labelsSingular = Array("Crore", "Lakh", "Thousand", "")
+    labelsPlural = Array("Crores", "Lakhs", "Thousand", "")
+    For i = LBound(units) To UBound(units)
+        groupValue = Int(value / CDbl(units(i)))
+        If groupValue > 0 Then
+            result = result & " " & BI_ThreeDigitWords(groupValue)
+            If Len(CStr(labelsSingular(i))) > 0 Then result = result & " " & IIf(groupValue = 1, labelsSingular(i), labelsPlural(i))
+            value = value - (CDbl(groupValue) * CDbl(units(i)))
+        End If
+    Next i
+    BI_IndianGroupWords = Trim$(result)
+End Function
+
 '/**
 ' * Description: Returns the English spelling of a number.
 ' * Parameters: NumberValue - Number to convert.
@@ -329,8 +350,6 @@ End Function
 Public Function BI_IndianNum2Word(ByVal NumberValue As Variant) As String
     On Error GoTo ErrHandler
     Dim n As Double
-    Dim crore As Long, lakh As Long, thousand As Long, hundred As Long, remainder As Long
-    Dim words As String
 
     n = Abs(CDbl(NumberValue))
     If Fix(n) = 0 Then
@@ -342,28 +361,7 @@ Public Function BI_IndianNum2Word(ByVal NumberValue As Variant) As String
         Exit Function
     End If
 
-    crore = Int(n / 10000000)
-    n = n Mod 10000000
-    lakh = Int(n / 100000)
-    n = n Mod 100000
-    thousand = Int(n / 1000)
-    n = n Mod 1000
-    hundred = Int(n / 100)
-    remainder = n Mod 100
-
-    If crore > 0 Then words = words & " " & BI_TwoDigitWords(crore) & IIf(crore = 1, " Crore", " Crores")
-    If lakh > 0 Then words = words & " " & BI_TwoDigitWords(lakh) & IIf(lakh = 1, " Lakh", " Lakhs")
-    If thousand > 0 Then words = words & " " & BI_TwoDigitWords(thousand) & " Thousand"
-    If hundred > 0 Then words = words & " " & BI_TwoDigitWords(hundred) & " Hundred"
-    If remainder > 0 Then
-        If Len(Trim$(words)) > 0 Then
-            words = words & " and " & BI_TwoDigitWords(remainder)
-        Else
-            words = BI_TwoDigitWords(remainder)
-        End If
-    End If
-
-    BI_IndianNum2Word = Trim$(words)
+    BI_IndianNum2Word = BI_IndianGroupWords(Fix(n))
     Exit Function
 ErrHandler:
     BI_IndianNum2Word = "Overflow!"
@@ -376,10 +374,10 @@ End Function
 ' */
 Public Function BI_MonthlyCalendar(Optional ByVal MonthValue As Variant, Optional ByVal YearValue As Variant, Optional ByVal FormatText As String = "DDD", Optional ByVal Vertical As Boolean = False) As Variant
     Dim m As Long, y As Long
-    Dim firstDate As Date, dayCount As Long, startCol As Long
-    Dim dayHeaders(1 To 1, 1 To 7) As Variant
-    Dim result() As Variant
-    Dim r As Long, c As Long, d As Long
+    Dim firstDate As Date, dayCount As Long, startCol As Long, filledCount As Long, weekRows As Long
+    Dim content() As Variant, result() As Variant
+    Dim r As Long, c As Long, idx As Long, d As Long
+    Dim monthLabel As String
 
     If IsMissing(MonthValue) Or IsEmpty(MonthValue) Then m = Month(Date) Else m = CLng(MonthValue)
     If IsMissing(YearValue) Or IsEmpty(YearValue) Then y = Year(Date) Else y = CLng(YearValue)
@@ -387,37 +385,42 @@ Public Function BI_MonthlyCalendar(Optional ByVal MonthValue As Variant, Optiona
     firstDate = DateSerial(y, m, 1)
     dayCount = Day(DateSerial(y, m + 1, 0))
     startCol = Weekday(firstDate, vbSunday)
+    filledCount = startCol - 1 + dayCount
+    If filledCount Mod 7 <> 0 Then filledCount = filledCount + (7 - (filledCount Mod 7))
+    weekRows = filledCount \ 7
+    monthLabel = Format$(firstDate, String$(Len(FormatText), "M"))
 
+    ReDim content(1 To weekRows + 1, 1 To 7)
     For c = 1 To 7
-        dayHeaders(1, c) = Format$(DateSerial(1900, 1, c), FormatText)
+        content(1, c) = Format$(DateSerial(1900, 1, c), FormatText)
     Next c
-
-    ReDim result(1 To 7, 1 To 7)
-    For c = 1 To 7
-        result(1, c) = dayHeaders(1, c)
-    Next c
-    d = 1
-    For r = 2 To 7
-        For c = 1 To 7
-            If (r = 2 And c < startCol) Or d > dayCount Then
-                result(r, c) = vbNullString
-            Else
-                result(r, c) = d
-                d = d + 1
-            End If
-        Next c
-    Next r
+    For idx = 1 To filledCount
+        r = ((idx - 1) \ 7) + 2
+        c = ((idx - 1) Mod 7) + 1
+        d = idx - startCol + 1
+        If d >= 1 And d <= dayCount Then content(r, c) = d Else content(r, c) = vbNullString
+    Next idx
 
     If Vertical Then
         Dim v() As Variant
-        ReDim v(1 To 7, 1 To 7)
-        For r = 1 To 7
+        ReDim v(1 To 8, 1 To weekRows + 1)
+        v(1, 1) = monthLabel
+        v(1, 2) = y
+        For r = 1 To weekRows + 1
             For c = 1 To 7
-                v(r, c) = result(c, r)
+                v(c + 1, r) = content(r, c)
             Next c
         Next r
         BI_MonthlyCalendar = v
     Else
+        ReDim result(1 To weekRows + 2, 1 To 7)
+        result(1, 1) = monthLabel
+        result(1, 2) = y
+        For r = 1 To weekRows + 1
+            For c = 1 To 7
+                result(r + 1, c) = content(r, c)
+            Next c
+        Next r
         BI_MonthlyCalendar = result
     End If
 End Function
@@ -427,24 +430,30 @@ End Function
 ' * Parameters: YearValue - Optional year; FormatText - Optional day format; Vertical - Optional layout flag.
 ' * Returns: Yearly calendar output.
 ' */
-Public Function BI_YearlyCalendar(Optional ByVal YearValue As Variant, Optional ByVal FormatText As String = "DDD", Optional ByVal Vertical As Boolean = False) As Variant
+Public Function BI_YearlyCalendar(Optional ByVal YearValue As Variant, Optional ByVal FormatText As String = "MMM", Optional ByVal Vertical As Boolean = False) As Variant
     Dim y As Long, m As Long
     Dim monthData As Variant
     Dim result() As Variant
-    Dim offsetRow As Long, r As Long, c As Long
+    Dim offsetRow As Long, totalRows As Long, r As Long, c As Long, maxCols As Long
+    Dim dayFormat As String
 
     If IsMissing(YearValue) Or IsEmpty(YearValue) Then y = Year(Date) Else y = CLng(YearValue)
-    ReDim result(1 To 95, 1 To 7)
+    dayFormat = String$(Len(FormatText), "D")
+    For m = 1 To 12
+        monthData = BI_MonthlyCalendar(m, y, dayFormat, Vertical)
+        totalRows = totalRows + UBound(monthData, 1) + IIf(m < 12, 1, 0)
+        If UBound(monthData, 2) > maxCols Then maxCols = UBound(monthData, 2)
+    Next m
+    ReDim result(1 To totalRows, 1 To maxCols)
     offsetRow = 1
     For m = 1 To 12
-        result(offsetRow, 1) = Format$(DateSerial(y, m, 1), "MMMM") & " " & y
-        monthData = BI_MonthlyCalendar(m, y, FormatText, Vertical)
+        monthData = BI_MonthlyCalendar(m, y, dayFormat, Vertical)
         For r = 1 To UBound(monthData, 1)
             For c = 1 To UBound(monthData, 2)
-                result(offsetRow + r, c) = monthData(r, c)
+                result(offsetRow + r - 1, c) = monthData(r, c)
             Next c
         Next r
-        offsetRow = offsetRow + 8
+        offsetRow = offsetRow + UBound(monthData, 1) + IIf(m < 12, 1, 0)
     Next m
     BI_YearlyCalendar = result
 End Function
@@ -474,16 +483,23 @@ End Function
 ' * Parameters: Date - Optional date; YearEndMonth - Optional year-end month; Format - Optional output format.
 ' * Returns: Financial year label or year.
 ' */
-Public Function BI_FinancialYear(Optional ByVal DateValue As Variant, Optional ByVal YearEndMonth As Long = 3, Optional ByVal Format As Long = 1) As Variant
+Public Function BI_FinancialYear(Optional ByVal DateValue As Variant, Optional ByVal YearEndMonth As Long = 3, Optional ByVal Format As Variant) As Variant
     Dim d As Date, endYear As Long, startYear As Long
     If IsMissing(DateValue) Or IsEmpty(DateValue) Then d = Date Else d = CDate(DateValue)
-    endYear = Year(d)
-    If Month(d) > YearEndMonth Then endYear = endYear + 1
-    startYear = endYear - 1
-    Select Case Format
+    If Month(d) > YearEndMonth Then
+        startYear = Year(d)
+    Else
+        startYear = Year(d) - 1
+    End If
+    endYear = startYear + 1
+    If IsMissing(Format) Or IsEmpty(Format) Then
+        BI_FinancialYear = startYear & "-" & endYear
+        Exit Function
+    End If
+    Select Case CLng(Format)
+        Case 1: BI_FinancialYear = Right$(CStr(startYear), 2) & "-" & Right$(CStr(endYear), 2)
         Case 2: BI_FinancialYear = startYear & "-" & Right$(CStr(endYear), 2)
-        Case 3: BI_FinancialYear = endYear
-        Case Else: BI_FinancialYear = "FY " & startYear & "-" & Right$(CStr(endYear), 2)
+        Case Else: BI_FinancialYear = startYear & "-" & endYear
     End Select
 End Function
 
@@ -582,8 +598,9 @@ Public Function BI_WorkDay_Indian(ByVal StartDate As Date, ByVal Days As Long, O
     d = StartDate
     remaining = Days
     Do While remaining > 0
-        d = DateAdd("d", 1, d)
         If BI_IsIndianWorkday(d, Holidays) Then remaining = remaining - 1
+        If remaining = 0 Then Exit Do
+        d = DateAdd("d", 1, d)
     Loop
     BI_WorkDay_Indian = d
 End Function

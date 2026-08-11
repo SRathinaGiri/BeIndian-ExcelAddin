@@ -1,12 +1,14 @@
 {
   "name": "BeIndian Excel Add-in",
-  "version": "2.0-vba-preview-2026.05.10.3",
-  "build_date": "2026-05-10",
-  "workbook": "dist/BeIndian2_VBA_build.xlsm",
+  "version": "1.0.0",
+  "build_date": "2026-08-11",
+  "workbook": "dist/BeIndian_Excel_Addin_Source_v1.0.0.xlsm",
+  "addin": "dist/BeIndian_Excel_Addin_v1.0.0.xlam",
+  "help_workbook": "dist/BeIndian_Excel_Addin_Help_v1.0.0.xlsx",
   "source_template": "BeIndian2.0.xltx",
-  "status": "preview",
+  "status": "release",
   "notes": [
-    "Range-in/range-out VBA port for Excel 2019 and later.",
-    "Ribbon and userform workflow under active development."
+    "Excel Add-in v1.0.0 for Excel 2019 and later on Windows.",
+    "Ribbon and userform workflow is the recommended user interface."
   ]
 }

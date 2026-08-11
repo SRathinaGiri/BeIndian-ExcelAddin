@@ -163,6 +163,52 @@ Private Sub BI_Sort2DByColumn(ByRef data As Variant, ByVal sortColumn As Long, B
     Next r
 End Sub
 
+Private Sub BI_Sort2DRowsByColumnFrom(ByRef data As Variant, ByVal firstRow As Long, ByVal sortColumn As Long, ByVal descending As Boolean)
+    Dim r As Long, j As Long, c As Long
+    Dim swapNeeded As Boolean
+    Dim temp As Variant
+
+    For r = firstRow To UBound(data, 1) - 1
+        For j = r + 1 To UBound(data, 1)
+            If descending Then
+                swapNeeded = (BI_CompareValues(data(j, sortColumn), data(r, sortColumn)) > 0)
+            Else
+                swapNeeded = (BI_CompareValues(data(j, sortColumn), data(r, sortColumn)) < 0)
+            End If
+            If swapNeeded Then
+                For c = 1 To UBound(data, 2)
+                    temp = data(r, c)
+                    data(r, c) = data(j, c)
+                    data(j, c) = temp
+                Next c
+            End If
+        Next j
+    Next r
+End Sub
+
+Private Sub BI_Sort2DColumnsByHeaderFrom(ByRef data As Variant, ByVal firstColumn As Long, ByVal headerRow As Long, ByVal descending As Boolean)
+    Dim c As Long, j As Long, r As Long
+    Dim swapNeeded As Boolean
+    Dim temp As Variant
+
+    For c = firstColumn To UBound(data, 2) - 1
+        For j = c + 1 To UBound(data, 2)
+            If descending Then
+                swapNeeded = (BI_CompareValues(data(headerRow, j), data(headerRow, c)) > 0)
+            Else
+                swapNeeded = (BI_CompareValues(data(headerRow, j), data(headerRow, c)) < 0)
+            End If
+            If swapNeeded Then
+                For r = 1 To UBound(data, 1)
+                    temp = data(r, c)
+                    data(r, c) = data(r, j)
+                    data(r, j) = temp
+                Next r
+            End If
+        Next j
+    Next c
+End Sub
+
 Private Function BI_CollectionToColumn(ByVal items As Collection) As Variant
     Dim result() As Variant
     Dim i As Long
@@ -260,6 +306,15 @@ End Function
 
 Private Function BI_HasValue(ByVal value As Variant) As Boolean
     BI_HasValue = (Not IsEmpty(value)) And (Len(Trim$(CStr(value))) > 0)
+End Function
+
+Private Function BI_ShouldKeepUnpivotValue(ByVal value As Variant) As Boolean
+    If IsError(value) Or IsEmpty(value) Then Exit Function
+    If IsNumeric(value) Then
+        BI_ShouldKeepUnpivotValue = (CDbl(value) <> 0)
+    Else
+        BI_ShouldKeepUnpivotValue = (Len(CStr(value)) > 0)
+    End If
 End Function
 
 '/**
@@ -606,6 +661,7 @@ Public Function BI_Summary(ByVal DataRange As Variant, ByVal ValueColumn As Long
                 result(i, 2) = arr(3)
         End Select
     Next i
+    If UBound(result, 1) > 1 Then BI_Sort2DByColumn result, 1, False
     BI_Summary = result
     Exit Function
 ErrHandler:
@@ -1047,7 +1103,7 @@ Public Function BI_Unpivot(ByVal UnpivotData As Variant, Optional ByVal Remainin
 
     For r = 2 To UBound(data, 1)
         For c = 1 To UBound(data, 2)
-            If BI_HasValue(data(r, c)) And CDbl(Val(CStr(data(r, c)))) <> 0 Then
+            If BI_ShouldKeepUnpivotValue(data(r, c)) Then
                 outRow = outRow + 1
                 If hasRemaining Then
                     For rc = 1 To remainCols
@@ -1150,6 +1206,8 @@ Public Function BI_Pivot(ByVal SourceRange As Variant, ByVal ValueColumn As Long
             End If
         Next j
     Next i
+    If UBound(result, 1) > 2 Then BI_Sort2DRowsByColumnFrom result, 2, 1, False
+    If UBound(result, 2) > 2 Then BI_Sort2DColumnsByHeaderFrom result, 2, 1, False
 
     BI_Pivot = result
     Exit Function

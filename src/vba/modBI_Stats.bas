@@ -376,7 +376,7 @@ Public Function BI_AnovaTwoFactorsWithoutReplication(ByVal Data As Variant, Opti
     Dim rowCount As Long, colCount As Long, r As Long, c As Long, outRow As Long
     Dim rowCounts() As Long, rowSums() As Double, rowAvgs() As Double, rowVars() As Double
     Dim colCounts() As Long, colSums() As Double, colAvgs() As Double, colVars() As Double
-    Dim totalCount As Long, totalSum As Double, totalSq As Double
+    Dim totalCount As Long, totalSum As Double, totalSq As Double, correction As Double
     Dim rowSS As Double, colSS As Double, errSS As Double, totalSS As Double
     Dim rowDf As Long, colDf As Long, totalDf As Long, errDf As Long
     Dim rowMS As Double, colMS As Double, errMS As Double
@@ -445,7 +445,8 @@ Public Function BI_AnovaTwoFactorsWithoutReplication(ByVal Data As Variant, Opti
         colSS = colSS + (colSums(c) * colAvgs(c))
     Next c
     colSS = colSS - ((totalSum ^ 2) / totalCount)
-    errSS = totalSq + ((totalSum ^ 2) / totalCount) - (rowSS + colSS + ((totalSum ^ 2) / totalCount))
+    correction = (totalSum ^ 2) / totalCount
+    errSS = totalSq - rowSS - colSS - correction
     totalSS = rowSS + colSS + errSS
     rowDf = rowCount - 1
     colDf = colCount - 1
@@ -461,7 +462,7 @@ Public Function BI_AnovaTwoFactorsWithoutReplication(ByVal Data As Variant, Opti
     rowFCrit = Application.WorksheetFunction.FInv(Alpha, rowDf, errDf)
     colFCrit = Application.WorksheetFunction.FInv(Alpha, colDf, errDf)
 
-    ReDim result(1 To 13 + rowCount + colCount, 1 To 7)
+    ReDim result(1 To 14 + rowCount + colCount, 1 To 7)
     result(1, 1) = "Anova: Two-Factor Without Replication"
     result(3, 1) = "Summary"
     result(4, 1) = "Rows": result(4, 2) = "Count": result(4, 3) = "Sum": result(4, 4) = "Average": result(4, 5) = "Variance"
@@ -684,7 +685,9 @@ Public Function BI_Histogram(ByVal SourceRange As Variant, Optional ByVal BinSta
     On Error GoTo ErrHandler
     Dim values() As Double
     Dim minValue As Double, maxValue As Double, startValue As Double, incrementValue As Double
-    Dim binRows As Long, i As Long, idx As Long
+    Dim binRows As Long, outputRows As Long, i As Long, j As Long, outRow As Long
+    Dim countValue As Long
+    Dim labels() As Variant, counts() As Long
     Dim result() As Variant
 
     values = BI_ToDoubleVector(SourceRange, False)
@@ -697,17 +700,40 @@ Public Function BI_Histogram(ByVal SourceRange As Variant, Optional ByVal BinSta
         incrementValue = CDbl(BinIncrement)
     End If
     If incrementValue = 0 Then incrementValue = 1
-    binRows = Application.WorksheetFunction.RoundUp((maxValue - startValue) / incrementValue, 0) + 1
-    ReDim result(1 To binRows, 1 To 2)
-    For i = 1 To binRows
-        result(i, 1) = startValue + ((i - 1) * incrementValue) & "-" & startValue + (i * incrementValue)
-        result(i, 2) = 0
+    binRows = -Int(-((maxValue - startValue) / incrementValue))
+    If binRows < 1 Then binRows = 1
+    outputRows = binRows + 1
+    ReDim labels(1 To outputRows)
+    ReDim counts(1 To outputRows)
+    labels(1) = Application.Min(0, minValue)
+    For i = 2 To outputRows
+        labels(i) = (startValue + ((i - 2) * incrementValue)) & "-" & (startValue + ((i - 1) * incrementValue))
     Next i
     For i = LBound(values) To UBound(values)
-        idx = Int((values(i) - startValue) / incrementValue) + 1
-        If idx < 1 Then idx = 1
-        If idx > binRows Then idx = binRows
-        result(idx, 2) = result(idx, 2) + 1
+        j = 1
+        Do While j <= binRows And values(i) > (startValue + ((j - 1) * incrementValue))
+            j = j + 1
+        Loop
+        counts(j) = counts(j) + 1
+    Next i
+
+    For i = 1 To outputRows
+        countValue = counts(i)
+        If countValue <> 0 Then outRow = outRow + 1
+    Next i
+    If outRow = 0 Then
+        BI_Histogram = CVErr(xlErrNA)
+        Exit Function
+    End If
+    ReDim result(1 To outRow, 1 To 2)
+    outRow = 0
+    For i = 1 To outputRows
+        countValue = counts(i)
+        If countValue <> 0 Then
+            outRow = outRow + 1
+            result(outRow, 1) = labels(i)
+            result(outRow, 2) = countValue
+        End If
     Next i
     BI_Histogram = result
     Exit Function
@@ -725,6 +751,7 @@ Public Function BI_MovingAverage(ByVal SourceRange As Variant, Optional ByVal In
     Dim data As Variant
     Dim startRow As Long, rowCount As Long
     Dim result() As Variant
+    Dim moving() As Variant
     Dim i As Long, j As Long
     Dim avg As Double, sumSq As Double
 
@@ -732,6 +759,7 @@ Public Function BI_MovingAverage(ByVal SourceRange As Variant, Optional ByVal In
     startRow = IIf(Labels, 2, 1)
     rowCount = UBound(data, 1) - startRow + 1
     ReDim result(1 To rowCount, 1 To IIf(StandardError, 2, 1))
+    ReDim moving(1 To rowCount)
     For i = 1 To rowCount
         If i < Interval Then
             result(i, 1) = CVErr(xlErrNA)
@@ -743,12 +771,17 @@ Public Function BI_MovingAverage(ByVal SourceRange As Variant, Optional ByVal In
             Next j
             avg = avg / Interval
             result(i, 1) = avg
+            moving(i) = avg
             If StandardError Then
-                sumSq = 0
-                For j = i - Interval + 1 To i
-                    sumSq = sumSq + ((CDbl(data(startRow + j - 1, 1)) - avg) ^ 2)
-                Next j
-                result(i, 2) = Sqr(sumSq / Interval)
+                If i <= (Interval - 1) * 2 Then
+                    result(i, 2) = CVErr(xlErrNA)
+                Else
+                    sumSq = 0
+                    For j = i - Interval + 1 To i
+                        sumSq = sumSq + ((CDbl(data(startRow + j - 1, 1)) - CDbl(moving(j))) ^ 2)
+                    Next j
+                    result(i, 2) = Sqr(sumSq / Interval)
+                End If
             End If
         End If
     Next i
@@ -831,7 +864,7 @@ Public Function BI_Correlation(ByVal SourceRange As Variant, Optional ByVal Labe
     Next i
 
     If pairCount > 1 Then BI_SortSummaryRows summary, 3, True
-    totalRows = UBound(matrix, 1) + IIf(pairCount > 0, pairCount + 3, 0)
+    totalRows = UBound(matrix, 1) + IIf(pairCount > 0, pairCount + 2, 0)
     ReDim result(1 To totalRows, 1 To columnCount + 1)
     For i = 1 To UBound(matrix, 1)
         For j = 1 To UBound(matrix, 2)
@@ -840,14 +873,13 @@ Public Function BI_Correlation(ByVal SourceRange As Variant, Optional ByVal Labe
     Next i
     If pairCount > 0 Then
         summaryRow = columnCount + 3
-        result(summaryRow, 1) = "Strongest Relationships"
-        result(summaryRow + 1, 1) = "Column A"
-        result(summaryRow + 1, 2) = "Column B"
-        result(summaryRow + 1, 3) = "Correlation"
+        result(summaryRow, 1) = "Correlation"
+        result(summaryRow, 2) = "Attributes"
+        result(summaryRow, 3) = "Values"
         For i = 1 To pairCount
-            result(summaryRow + 1 + i, 1) = summary(i, 1)
-            result(summaryRow + 1 + i, 2) = summary(i, 2)
-            result(summaryRow + 1 + i, 3) = summary(i, 3)
+            result(summaryRow + i, 1) = summary(i, 1)
+            result(summaryRow + i, 2) = summary(i, 2)
+            result(summaryRow + i, 3) = summary(i, 3)
         Next i
     Else
         result = matrix

@@ -74,6 +74,24 @@ Private Sub BI_F_Sort2DByColumn(ByRef data As Variant, ByVal sortColumn As Long,
     Next r
 End Sub
 
+Private Sub BI_F_Sort2DByColumnFrom(ByRef data As Variant, ByVal firstRow As Long, ByVal sortColumn As Long, ByVal descending As Boolean)
+    Dim r As Long, j As Long, c As Long, cmp As Long, temp As Variant
+    For r = firstRow To UBound(data, 1) - 1
+        For j = r + 1 To UBound(data, 1)
+            If IsNumeric(data(j, sortColumn)) And IsNumeric(data(r, sortColumn)) Then
+                cmp = Sgn(CDbl(data(j, sortColumn)) - CDbl(data(r, sortColumn)))
+            Else
+                cmp = StrComp(CStr(data(j, sortColumn)), CStr(data(r, sortColumn)), vbTextCompare)
+            End If
+            If (descending And cmp > 0) Or ((Not descending) And cmp < 0) Then
+                For c = 1 To UBound(data, 2)
+                    temp = data(r, c): data(r, c) = data(j, c): data(j, c) = temp
+                Next c
+            End If
+        Next j
+    Next r
+End Sub
+
 Private Function BI_F_BinomDist(ByVal x As Long, ByVal n As Long, ByVal p As Double) As Double
     BI_F_BinomDist = Application.WorksheetFunction.Binom_Dist(x, n, p, True)
 End Function
@@ -337,7 +355,10 @@ Public Function BI_GEL1Test(ByVal AnalyzeData As Variant, ByVal RelatedData As V
         result(i, 4) = totalCounts(parts(0))
         result(i, 5) = pairCounts(key) / totalCounts(parts(0))
     Next key
-    If pairCounts.Count > 1 Then BI_F_Sort2DByColumn result, 5, True
+    If pairCounts.Count > 1 Then
+        BI_F_Sort2DByColumn result, 4, True
+        BI_F_Sort2DByColumn result, 5, True
+    End If
     BI_GEL1Test = result
     Exit Function
 ErrHandler:
@@ -393,7 +414,14 @@ Public Function BI_GEL2Test(ByVal AnalyzeData As Variant, ByVal RelatedData As V
             result(i, 4) = itemCounts(key) / totalCounts(key)
         End If
     Next key
-    If itemCounts.Count > 1 Then BI_F_Sort2DByColumn result, IIf(hasTotal, 7, 4), True
+    If itemCounts.Count > 1 Then
+        If hasTotal Then
+            BI_F_Sort2DByColumnFrom result, 2, 6, True
+            BI_F_Sort2DByColumnFrom result, 2, 7, True
+        Else
+            BI_F_Sort2DByColumnFrom result, 2, 4, True
+        End If
+    End If
     BI_GEL2Test = result
     Exit Function
 ErrHandler:
@@ -498,7 +526,11 @@ Private Function BI_MUS_Evaluate(ByVal Data As Variant, ByVal Sample As Variant,
     ReDim result(1 To n + 4, 1 To 4)
     result(1, 1) = "#": result(1, 2) = "Percentage of Misstatement": result(1, 3) = "Upper Limit": result(1, 4) = IIf(underStatement, "Estimated Understatement", "Estimated Overstatement")
     For i = 1 To n
-        upperLimit = BI_F_UpperLimit(Risk, i - 1, sampleSize)
+        If i = 1 Then
+            upperLimit = BI_F_UpperLimit(Risk, 0, sampleSize)
+        Else
+            upperLimit = BI_F_UpperLimit(Risk, i - 1, sampleSize) - BI_F_UpperLimit(Risk, i - 2, 100)
+        End If
         result(i + 1, 1) = i - 1
         result(i + 1, 2) = diffs(i)
         result(i + 1, 3) = upperLimit
@@ -538,22 +570,31 @@ Public Function BI_RoundNumbersTest(ByVal Data As Variant, ByVal ColumnIndex As 
     Dim src As Variant, result() As Variant
     Dim r As Long, c As Long, outRow As Long, roundRows As Long, totalRows As Long
     Dim roundSum As Double, totalSum As Double, denominator As Double, minCols As Long
+    Dim filtered() As Variant
     src = BI_F_SourceTo2D(Data)
     totalRows = UBound(src, 1)
     minCols = Application.Max(2, UBound(src, 2))
     denominator = 10 ^ Digits
-    ReDim result(1 To totalRows + 7, 1 To minCols)
+    ReDim filtered(1 To totalRows, 1 To UBound(src, 2))
     For r = 1 To UBound(src, 1)
         If IsNumeric(src(r, ColumnIndex)) Then
             totalSum = totalSum + CDbl(src(r, ColumnIndex))
             If (CDbl(src(r, ColumnIndex)) - (Fix(CDbl(src(r, ColumnIndex)) / denominator) * denominator)) = 0 Then
                 outRow = outRow + 1
-                For c = 1 To UBound(src, 2): result(outRow, c) = src(r, c): Next c
+                For c = 1 To UBound(src, 2): filtered(outRow, c) = src(r, c): Next c
                 roundRows = roundRows + 1
                 roundSum = roundSum + CDbl(src(r, ColumnIndex))
             End If
         End If
     Next r
+    If roundRows > 1 And UBound(src, 2) > 1 Then BI_F_Sort2DByColumn filtered, ColumnIndex, True
+    ReDim result(1 To roundRows + 7, 1 To minCols)
+    For r = 1 To roundRows
+        For c = 1 To UBound(src, 2)
+            result(r, c) = filtered(r, c)
+        Next c
+    Next r
+    outRow = roundRows
     outRow = outRow + 2
     result(outRow, 1) = "Round Numbers Count": result(outRow, 2) = roundRows
     result(outRow + 1, 1) = "Total Count": result(outRow + 1, 2) = totalRows
@@ -614,35 +655,50 @@ End Function
 ' */
 Public Function BI_SameSameDifferentTest(ByVal Data As Variant, ByVal TestColumns As Variant, ByVal DifferentColumn As Long) As Variant
     On Error GoTo ErrHandler
-    Dim src As Variant, cols() As Long, groupValues As Object, groupRows As Object
-    Dim r As Long, c As Long, i As Long, key As Variant, outRow As Long, result() As Variant
+    Dim src As Variant, cols() As Long, groupValues As Object, comboSeen As Object, comboGroup As Object
+    Dim comboRows As Collection
+    Dim r As Long, c As Long, key As Variant, outRow As Long, result() As Variant
+    Dim comboKey As String, item As Variant
     src = BI_F_SourceTo2D(Data)
     cols = BI_F_ToLongArray(TestColumns)
     Set groupValues = CreateObject("Scripting.Dictionary")
-    Set groupRows = CreateObject("Scripting.Dictionary")
+    Set comboSeen = CreateObject("Scripting.Dictionary")
+    Set comboGroup = CreateObject("Scripting.Dictionary")
     For r = 1 To UBound(src, 1)
         key = BI_F_KeyFromColumns(src, r, cols)
         If Not groupValues.Exists(key) Then
             groupValues.Add key, CreateObject("Scripting.Dictionary")
-            groupRows.Add key, New Collection
         End If
         groupValues(key)(UCase$(CStr(src(r, DifferentColumn)))) = True
-        groupRows(key).Add r
-    Next r
-    ReDim result(1 To UBound(src, 1), 1 To UBound(cols) - LBound(cols) + 2)
-    For Each key In groupValues.Keys
-        If groupValues(key).Count > 1 Then
-            For i = 1 To groupRows(key).Count
-                r = groupRows(key)(i)
-                outRow = outRow + 1
-                For c = LBound(cols) To UBound(cols)
-                    result(outRow, c - LBound(cols) + 1) = src(r, cols(c))
-                Next c
-                result(outRow, UBound(cols) - LBound(cols) + 2) = src(r, DifferentColumn)
-            Next i
+        comboKey = key & "<^DIFF^>" & UCase$(CStr(src(r, DifferentColumn)))
+        If Not comboSeen.Exists(comboKey) Then
+            comboSeen.Add comboKey, r
+            comboGroup.Add comboKey, key
         End If
-    Next key
-    If outRow = 0 Then BI_SameSameDifferentTest = CVErr(xlErrNA) Else BI_SameSameDifferentTest = BI_TakeRows(result, outRow)
+    Next r
+
+    Set comboRows = New Collection
+    For Each item In comboSeen.Keys
+        key = comboGroup(item)
+        If groupValues(key).Count > 1 Then comboRows.Add CLng(comboSeen(item))
+    Next item
+
+    If comboRows.Count = 0 Then
+        BI_SameSameDifferentTest = CVErr(xlErrNA)
+        Exit Function
+    End If
+
+    ReDim result(1 To comboRows.Count, 1 To UBound(cols) - LBound(cols) + 2)
+    For Each item In comboRows
+        r = CLng(item)
+        outRow = outRow + 1
+        For c = LBound(cols) To UBound(cols)
+            result(outRow, c - LBound(cols) + 1) = src(r, cols(c))
+        Next c
+        result(outRow, UBound(cols) - LBound(cols) + 2) = src(r, DifferentColumn)
+    Next item
+
+    BI_SameSameDifferentTest = BI_TakeRows(result, outRow)
     Exit Function
 ErrHandler:
     BI_SameSameDifferentTest = CVErr(xlErrValue)

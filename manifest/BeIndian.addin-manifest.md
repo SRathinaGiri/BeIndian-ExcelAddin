@@ -1,7 +1,10 @@
 # BeIndian Excel Add-in Manifest
 
 - Add-in name: BeIndian Excel Audit Tool
-- Target file: `dist/BeIndian2_VBA.xlsm` during development, save as `BeIndian2_VBA.xlam` for installation.
+- Add-in version: `1.0.0`
+- Target file: `dist/BeIndian_Excel_Addin_v1.0.0.xlam`
+- Source workbook: `dist/BeIndian_Excel_Addin_Source_v1.0.0.xlsm`
+- Help workbook: `dist/BeIndian_Excel_Addin_Help_v1.0.0.xlsx`
 - Ribbon tab: `BeIndian`
 - Minimum Excel version: Excel 2019 for Windows.
 - VBA project modules:
@@ -22,8 +25,7 @@
 
 ## Installation
 
-1. Open `dist/BeIndian2_VBA.xlsm`.
-2. Confirm macros are enabled.
-3. Save As `Excel Add-in (*.xlam)`.
-4. In Excel, go to File > Options > Add-ins > Manage Excel Add-ins > Go.
-5. Browse to the saved `.xlam` and enable it.
+1. Download `dist/BeIndian_Excel_Addin_v1.0.0.xlam`.
+2. If Windows shows an Unblock option in file Properties, select Unblock before opening Excel.
+3. In Excel, go to File > Options > Add-ins > Manage Excel Add-ins > Go.
+4. Browse to the `.xlam` file and enable it.

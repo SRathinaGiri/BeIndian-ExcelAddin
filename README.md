@@ -7,9 +7,9 @@ This repository contains the Excel Add-in version of BeIndian, implemented as a 
 ## Current Release
 
 - Version: `1.0.0 (Excel Add-in)`
-- Main add-in file: [`dist/BeIndian2_VBA.xlam`](dist/BeIndian2_VBA.xlam)
-- Macro workbook/source package: [`dist/BeIndian2_VBA.xlsm`](dist/BeIndian2_VBA.xlsm)
-- Help workbook: [`dist/BeIndian_Addin_Help.xlsx`](dist/BeIndian_Addin_Help.xlsx)
+- Main add-in file: [`dist/BeIndian_Excel_Addin_v1.0.0.xlam`](dist/BeIndian_Excel_Addin_v1.0.0.xlam)
+- Macro workbook/source package: [`dist/BeIndian_Excel_Addin_Source_v1.0.0.xlsm`](dist/BeIndian_Excel_Addin_Source_v1.0.0.xlsm)
+- Help workbook: [`dist/BeIndian_Excel_Addin_Help_v1.0.0.xlsx`](dist/BeIndian_Excel_Addin_Help_v1.0.0.xlsx)
 
 ## Screenshots
 
@@ -41,15 +41,15 @@ Both versions use `BI_` function names. If both are loaded together, Excel may r
 
 Use one version at a time:
 
-- Use `BeIndian2_VBA.xlam` for Excel 2019, Excel 2021, and Microsoft 365 on Windows.
+- Use `BeIndian_Excel_Addin_v1.0.0.xlam` for Excel 2019, Excel 2021, and Microsoft 365 on Windows.
 - Use the `.xltx` LAMBDA template in Excel versions that support LAMBDA functions.
 
 ## Installation
 
-1. Download `dist/BeIndian2_VBA.xlam`.
+1. Download `dist/BeIndian_Excel_Addin_v1.0.0.xlam`.
 2. In Excel, open **File > Options > Add-ins**.
 3. Choose **Excel Add-ins** in the Manage box and click **Go**.
-4. Click **Browse**, select `BeIndian2_VBA.xlam`, and enable it.
+4. Click **Browse**, select `BeIndian_Excel_Addin_v1.0.0.xlam`, and enable it.
 5. If Windows blocks macros, right-click the downloaded `.xlam`, open **Properties**, choose **Unblock**, then reopen Excel.
 
 For frequent use, place the `.xlam` in a trusted folder or Excel's AddIns folder before enabling it.

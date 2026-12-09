@@ -1,5 +1,8 @@
 # BeIndian Excel Add-in
 
+> [!IMPORTANT]
+> **This repository has moved.** The Excel Add-in now lives in the [`ExcelAddin/`](https://github.com/SRathinaGiri/BeIndian/tree/main/ExcelAddin) folder of **[SRathinaGiri/BeIndian](https://github.com/SRathinaGiri/BeIndian)**, together with the LAMBDA template edition. Please download releases, report issues and follow updates there. This repository is kept only as an archive and will not be updated.
+
 BeIndian is a VBA-based Microsoft Excel add-in for Indian audit analytics, forensic review, sampling, text/date utilities, and financial calculations.
 
 This repository contains the Excel Add-in version of BeIndian, implemented as a VBA `.xlam` add-in that can be used in Excel 2019, Excel 2021, and Microsoft 365 on Windows. BeIndian is also available as a Microsoft 365 LAMBDA template for Excel versions that support LAMBDA functions.
